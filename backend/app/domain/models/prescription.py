@@ -31,6 +31,8 @@ class Prescription(Base):
     extracted_text = Column(String, nullable=True)
     # Matched drugs array
     matched_drugs = Column(JSON, default=list)
+    # Tokenized extracted tokens (including unknown)
+    extracted_tokens = Column(JSON, default=list)
 
     # relations
     schedules = relationship("MedicationSchedule", back_populates="prescription", cascade="all, delete-orphan")

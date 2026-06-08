@@ -17,61 +17,61 @@ class RiskScoringStrategy(ABC):
     def calculate(self, raw_weight: int, severity_counts: Dict[str, int]) -> ScoringResult:
         pass
 
-class ExponentialRiskStrategy(RiskScoringStrategy):
+class TransparentRiskStrategy(RiskScoringStrategy):
     """
-    Deterministic asymptotic risk scoring strategy.
+    Transparent, explainable clinical scoring strategy.
     
-    Uses exponential decay: Score = 100 * (1 - e^(-k * W))
-    Capped at 100.
-    Floor of 80 if contraindicated interactions exist.
+    No black-box math. Uses a straightforward weighted sum:
+    MILD = 1
+    MODERATE = 2
+    SEVERE = 4
+    CONTRAINDICATED = 100
+    
+    The score is capped at 100.
     """
-    K_FACTOR = 0.322
-    
     def calculate(self, raw_weight: int, severity_counts: Dict[str, int]) -> ScoringResult:
         has_contraindicated = severity_counts.get(SeverityLevel.CONTRAINDICATED.value, 0) > 0
         
-        # 1. Calculate Base Normalized Score
-        if raw_weight == 0:
-            normalized = 0
-        else:
-            normalized = round(100 * (1 - math.exp(-self.K_FACTOR * raw_weight)))
-            
-        # 2. Apply "Contraindicated Floor" Rule
-        # "Modify scoring engine so that if any contraindicated interaction exists, minimum score returned is 80."
-        if has_contraindicated and normalized < 80:
-            normalized = 80
-            
-        normalized = min(100, normalized)
+        # 1. Sum up transparent score
+        transparent_score = (
+            severity_counts.get(SeverityLevel.MILD.value, 0) * 1 +
+            severity_counts.get(SeverityLevel.MODERATE.value, 0) * 2 +
+            severity_counts.get(SeverityLevel.SEVERE.value, 0) * 4 +
+            severity_counts.get(SeverityLevel.CONTRAINDICATED.value, 0) * 100
+        )
         
-        # 3. Determine Clinical Band
-        if normalized < 25:
+        normalized = min(100, transparent_score)
+        
+        # 2. Determine Clinical Band
+        if normalized == 0:
+            band = "Safe"
+        elif normalized <= 2:
             band = "Low"
-        elif normalized < 50:
+        elif normalized <= 5:
             band = "Moderate"
-        elif normalized < 80:
+        elif normalized < 100:
             band = "High"
         else:
             band = "Critical"
             
-        # 4. Find Dominant Severity Driver
+        # 3. Find Dominant Severity Driver
         dominant = "none"
-        # Ordered by clinical importance
         for level in [SeverityLevel.CONTRAINDICATED, SeverityLevel.SEVERE, SeverityLevel.MODERATE, SeverityLevel.MILD]:
             if severity_counts.get(level.value, 0) > 0:
                 dominant = level.value
                 break
                 
-        # 5. Build Explanation
-        if raw_weight == 0:
+        # 4. Build Transparent Explanation
+        if normalized == 0:
             explanation = "No known pharmacological interactions detected between the prescribed medications."
         else:
             active_severities = [f"{count} {level}" for level, count in severity_counts.items() if count > 0]
-            explanation = f"Detected {', '.join(active_severities)} interactions. Dominant clinical risk: {dominant.upper()}."
+            explanation = f"Detected {', '.join(active_severities)} interactions. Cumulative clinical score: {normalized}/100."
             if has_contraindicated:
-                explanation += " WARNING: Potential terminal risk detected."
+                explanation += " WARNING: Contraindicated combination detected. Do not prescribe."
 
         return ScoringResult(
-            raw_weight=raw_weight,
+            raw_weight=transparent_score,
             normalized_score=normalized,
             clinical_band=band,
             severity_counts=severity_counts,

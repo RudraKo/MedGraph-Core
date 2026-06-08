@@ -41,12 +41,12 @@ def test_interaction_engine():
     print("API Response Envelope:")
     print(json.dumps(result, indent=2))
     
-    # Assertions mapped strictly to math rules
+    # Assertions mapped strictly to transparent rules
     # Aspirin + Warfarin = Severe (4)
     # Omeprazole + Citalopram = Moderate (2)
-    # Total Weight = 6 -> Normalized Score = 86
-    assert result["risk_score"] == 86
-    assert result["severity_summary"] == "Critical"
+    # Total Weight = 6 -> Normalized Score = 6
+    assert result["risk_score"] == 6
+    assert result["severity_summary"] == "High"
     assert len(result["interactions"]) == 2
     
     print("\n✅ Deterministic Graph Edge-Traversal completed successfully.")

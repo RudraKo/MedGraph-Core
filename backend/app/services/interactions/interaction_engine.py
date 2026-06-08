@@ -2,7 +2,7 @@ from typing import List, Dict, Any, Tuple
 from collections import defaultdict
 from itertools import combinations
 from app.services.interactions.models import SeverityLevel, InteractionRecord
-from app.services.interactions.scoring_strategies import RiskScoringStrategy, ExponentialRiskStrategy
+from app.services.interactions.scoring_strategies import RiskScoringStrategy, TransparentRiskStrategy
 
 class InteractionEngine:
     """
@@ -25,9 +25,8 @@ class InteractionEngine:
     def __init__(self, scoring_strategy=None):
         """
         Inject scoring strategy via constructor (Strategy Pattern).
-        Defaults to ExponentialRiskStrategy if none provided.
         """
-        self.scoring_strategy = scoring_strategy or ExponentialRiskStrategy()
+        self.scoring_strategy = scoring_strategy or TransparentRiskStrategy()
 
     def _build_adjacency_graph(self, records: List[InteractionRecord]) -> Dict[str, Dict[str, InteractionRecord]]:
         """
@@ -70,7 +69,10 @@ class InteractionEngine:
                     "drug_a": drug_x,
                     "drug_b": drug_y,
                     "severity": conflict.severity.value,
-                    "explanation": conflict.explanation
+                    "explanation": conflict.explanation,
+                    "mechanism": conflict.mechanism,
+                    "recommendation": conflict.recommendation,
+                    "evidence_source": conflict.evidence_source
                 })
                 
                 # Update counters and weight

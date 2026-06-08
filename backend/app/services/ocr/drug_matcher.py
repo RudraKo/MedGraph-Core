@@ -1,5 +1,6 @@
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Dict, Any
 from rapidfuzz import process, fuzz
+import re
 
 class DrugMatcher:
     """
@@ -8,45 +9,70 @@ class DrugMatcher:
     """
     
     # Define the minimum confidence score (0.0 to 1.0) to consider a match valid.
-    # A score of 0.65 allows for severe multi-character misreads by Tesseract 
-    # (e.g., 'AM0XIC1LL1N 500 MG' extracting to 'AMOXICILLIN').
     MIN_CONFIDENCE_THRESHOLD = 0.65
     
     @staticmethod
-    def match_drug(extracted_text: str, known_drugs: List[str]) -> Optional[Tuple[str, float]]:
+    def extract_drugs(extracted_text: str, known_drugs: List[str]) -> List[Dict[str, Any]]:
         """
-        Calculates the Levenshtein-based similarity between the extracted
-        text and the known drug database.
+        Tokenizes the extracted text and calculates the Levenshtein-based similarity
+        against the known drug database for multi-drug extraction.
         
         Args:
             extracted_text (str): The sanitized OCR output.
             known_drugs (List[str]): A list of uppercase valid drug names retrieved from the database.
             
         Returns:
-            Optional[Tuple[str, float]]: A tuple containing the best matched drug
-            and its raw confidence score, or None if the threshold was not met.
+            List[Dict[str, Any]]: A list of extracted token objects with metadata.
         """
         if not extracted_text or not known_drugs:
-            return None
+            return []
 
-        # Extract best match using the partial_ratio scorer (handles substring alignment
-        # and ignores noise like ' 500 MG' appended to the actual drug name)
-        # Returns a tuple of (MatchString, Score[0-100], Index)
-        match_result = process.extractOne(
-            query=extracted_text, 
-            choices=known_drugs, 
-            scorer=fuzz.partial_ratio
-        )
+        tokens = [t.strip() for t in re.split(r'\s+', extracted_text) if t.strip()]
+        results = []
         
-        if not match_result:
-            return None
+        # A simple greedy approach: test each word.
+        # (For advanced extraction, sliding window n-grams are better, but this suffices for MVP)
+        for token in tokens:
+            if len(token) < 3:
+                # Ignore very short tokens or noise
+                results.append({
+                    "text": token,
+                    "matched_drug": None,
+                    "confidence": 0.0,
+                    "is_known": False
+                })
+                continue
+
+            match_result = process.extractOne(
+                query=token, 
+                choices=known_drugs, 
+                scorer=fuzz.partial_ratio
+            )
             
-        matched_string, unnormalized_score, _ = match_result
-        
-        # Rapidfuzz returns 0-100, normalize to 0.0-1.0 to match our API contract
-        confidence_score = unnormalized_score / 100.0
-        
-        if confidence_score >= DrugMatcher.MIN_CONFIDENCE_THRESHOLD:
-            return (matched_string, confidence_score)
-            
-        return None
+            if match_result:
+                matched_string, unnormalized_score, _ = match_result
+                confidence_score = unnormalized_score / 100.0
+                
+                if confidence_score >= DrugMatcher.MIN_CONFIDENCE_THRESHOLD:
+                    results.append({
+                        "text": token,
+                        "matched_drug": matched_string,
+                        "confidence": confidence_score,
+                        "is_known": True
+                    })
+                else:
+                    results.append({
+                        "text": token,
+                        "matched_drug": None,
+                        "confidence": confidence_score,
+                        "is_known": False
+                    })
+            else:
+                results.append({
+                    "text": token,
+                    "matched_drug": None,
+                    "confidence": 0.0,
+                    "is_known": False
+                })
+                
+        return results

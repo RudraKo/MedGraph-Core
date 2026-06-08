@@ -40,10 +40,8 @@ async def process_ocr_in_background(
             prescription.analysis_status = AnalysisStatus.PROCESSED
             
             # Map keys safely
-            matched = raw_result.get("matched_drugs") or []
-            if not matched and "matched_drug" in raw_result:
-                matched = [raw_result["matched_drug"]]
-            prescription.matched_drugs = matched
+            prescription.matched_drugs = raw_result.get("matched_drugs", [])
+            prescription.extracted_tokens = raw_result.get("extracted_tokens", [])
             
             prescription.extracted_text = raw_result.get("extracted_text") or raw_result.get("raw_text", "")
             db.commit()
@@ -143,6 +141,7 @@ async def get_prescription(
         "upload_date": prescription.upload_date,
         "status": prescription.analysis_status,
         "matched_drugs": prescription.matched_drugs,
+        "extracted_tokens": prescription.extracted_tokens or [],
         "extracted_text": prescription.extracted_text,
         "risk_score": risk_score,
         "risk_details": risk_details,

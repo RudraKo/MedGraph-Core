@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Search, ShieldAlert, BarChart3, HeartPulse, X, FileText } from 'lucide-react';
+import { Search, ShieldAlert, BarChart3, HeartPulse, X, FileText, Calendar } from 'lucide-react';
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -13,6 +13,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const navItems = [
     { to: '/search', label: 'Drug Search', icon: Search },
+    { to: '/interactions', label: 'Interaction Engine', icon: ShieldAlert },
+    { to: '/schedule', label: 'Schedule Generator', icon: Calendar },
     { to: '/fda', label: 'FDA Intelligence', icon: ShieldAlert },
     { to: '/analytics', label: 'Analytics Dashboard', icon: BarChart3 },
     { to: '/prescriptions', label: 'Upload Prescription', icon: FileText },

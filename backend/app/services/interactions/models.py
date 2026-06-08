@@ -16,3 +16,6 @@ class InteractionRecord(BaseModel):
     drug_b: str
     severity: SeverityLevel
     explanation: str
+    mechanism: str = "Mechanism not specified."
+    recommendation: str = "Consult healthcare provider."
+    evidence_source: str = "FDA/Clinical Database"

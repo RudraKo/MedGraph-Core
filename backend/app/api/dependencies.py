@@ -11,6 +11,7 @@ from app.infrastructure.cache.cache import CacheClient, get_cache_client
 from app.infrastructure.db.database import get_db, get_mongo_db
 from app.services.interactions.interaction_engine import InteractionEngine
 from app.services.interactions.models import InteractionRecord, SeverityLevel
+from app.services.interactions.scoring_strategies import TransparentRiskStrategy
 from app.services.ocr.ocr_service import OCRService
 from app.services.scheduling.schedule_optimizer import ScheduleOptimizer
 
@@ -20,7 +21,7 @@ def get_ocr_service() -> OCRService:
 
 
 def get_interaction_engine() -> InteractionEngine:
-    return InteractionEngine()
+    return InteractionEngine(scoring_strategy=TransparentRiskStrategy())
 
 
 def get_schedule_optimizer() -> ScheduleOptimizer:
@@ -63,6 +64,9 @@ def fetch_relevant_interactions(drug_list: List[str]) -> List[InteractionRecord]
                 drug_b="WARFARIN",
                 severity=SeverityLevel.SEVERE,
                 explanation="Increased bleeding risk.",
+                mechanism="Pharmacodynamic synergism affecting platelet aggregation.",
+                recommendation="Monitor INR closely and adjust Warfarin dosage.",
+                evidence_source="FDA Drug Label"
             )
         ]
 
@@ -89,6 +93,9 @@ def fetch_relevant_interactions(drug_list: List[str]) -> List[InteractionRecord]
             drug_b = doc.get("drug2_name") or doc.get("drug_b") or ""
             severity_str = doc.get("severity", "MILD").upper()
             explanation = doc.get("interaction_type") or doc.get("explanation") or "No explanation provided."
+            mechanism = doc.get("mechanism") or "Mechanism of action not explicitly defined."
+            recommendation = doc.get("recommendation") or "Review clinical appropriateness and monitor."
+            evidence_source = doc.get("evidence_source") or doc.get("source") or "Clinical Guidelines"
 
             if not drug_a or not drug_b:
                 continue
@@ -105,6 +112,9 @@ def fetch_relevant_interactions(drug_list: List[str]) -> List[InteractionRecord]
                     drug_b=drug_b.upper(),
                     severity=severity,
                     explanation=explanation,
+                    mechanism=mechanism,
+                    recommendation=recommendation,
+                    evidence_source=evidence_source,
                 )
             )
         return records

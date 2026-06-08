@@ -25,8 +25,11 @@ class MockOCRService(OCRService):
     async def extract_drug_from_image(self, image_bytes: bytes, known_drugs: list[str]) -> dict:
         return {
             "extracted_text": "AMOXICILLIN 500MG",
-            "matched_drug": "AMOXICILLIN",
-            "confidence_score": 0.95
+            "matched_drugs": ["AMOXICILLIN"],
+            "extracted_tokens": [
+                {"text": "AMOXICILLIN", "matched_drug": "AMOXICILLIN", "confidence": 0.95, "is_known": True},
+                {"text": "500MG", "matched_drug": None, "confidence": 0.0, "is_known": False}
+            ]
         }
 
 @pytest.fixture(autouse=True)
@@ -116,6 +119,11 @@ def test_prescription_upload_flow():
     assert "risk_score" in details
     assert "risk_details" in details
     assert "cytoscape_graph" in details
+    assert len(details["extracted_tokens"]) == 2
+    assert details["extracted_tokens"][0]["text"] == "AMOXICILLIN"
+    assert details["extracted_tokens"][0]["is_known"] is True
+    assert details["extracted_tokens"][1]["text"] == "500MG"
+    assert details["extracted_tokens"][1]["is_known"] is False
 
     # 3. List patient's prescriptions
     list_resp = client.get("/api/v1/prescriptions/", headers=headers)

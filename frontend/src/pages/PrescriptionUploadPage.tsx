@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Upload, FileText, AlertCircle, ShieldAlert, Loader2, UserCheck } from 'lucide-react';
-import { CytoscapeCanvas } from '../components/ui/CytoscapeCanvas';
+import { Upload, FileText, AlertCircle, ShieldAlert, Loader2, UserCheck, Search, ZoomIn, ZoomOut, Maximize2, Filter } from 'lucide-react';
+import { CytoscapeCanvas, type CytoscapeCanvasHandle } from '../components/ui/CytoscapeCanvas';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -23,6 +23,12 @@ interface PrescriptionDetails {
   upload_date: string;
   status: string;
   matched_drugs: string[];
+  extracted_tokens: Array<{
+    text: string;
+    matched_drug: string | null;
+    confidence: number;
+    is_known: boolean;
+  }>;
   extracted_text: string;
   risk_score: number;
   risk_details: {
@@ -46,6 +52,12 @@ export const PrescriptionUploadPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [activeEdgeInfo, setActiveEdgeInfo] = useState<{ pair: string; severity: string; explanation: string } | null>(null);
+  const [isReviewing, setIsReviewing] = useState(false);
+  
+  // Graph tools state
+  const [graphSearch, setGraphSearch] = useState('');
+  const [hiddenSeverities, setHiddenSeverities] = useState<string[]>([]);
+  const canvasRef = useRef<CytoscapeCanvasHandle>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -146,6 +158,7 @@ export const PrescriptionUploadPage: React.FC = () => {
     setSelectedId(id);
     setDetails(null);
     setActiveEdgeInfo(null);
+    setIsReviewing(true); // Always start in review mode when selecting a prescription
   };
 
   // Upload handler
@@ -192,6 +205,12 @@ export const PrescriptionUploadPage: React.FC = () => {
     if (score >= 70) return 'text-amber-400 border-amber-500/20 bg-amber-500/5';
     if (score >= 50) return 'text-orange-400 border-orange-500/20 bg-orange-500/5';
     return 'text-rose-400 border-rose-500/20 bg-rose-500/5';
+  };
+
+  const toggleSeverityFilter = (sev: string) => {
+    setHiddenSeverities(prev => 
+      prev.includes(sev) ? prev.filter(s => s !== sev) : [...prev, sev]
+    );
   };
 
   return (
@@ -375,50 +394,162 @@ export const PrescriptionUploadPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Interactive Network Graph */}
-              <div className="bg-slate-950/40 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-200">Clinical Medication Network</h3>
-                    <p className="text-xs text-slate-400">Click on drug conflict edges to view interactions.</p>
+              {/* Token Review Mode OR Interactive Network Graph */}
+              {isReviewing ? (
+                <div className="bg-slate-950/40 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-200">Review Extracted Medications</h3>
+                      <p className="text-xs text-slate-400 mt-1">Verify OCR tokens before generating clinical network graph.</p>
+                    </div>
                   </div>
-                  {details.risk_details?.has_contraindicated && (
-                    <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 px-3 py-1 rounded-xl flex items-center gap-1.5 text-[10px] font-bold">
-                      <ShieldAlert className="w-3.5 h-3.5" />
-                      Contraindicated Regimen Capped
+
+                  <div className="flex flex-wrap gap-3">
+                    {details.extracted_tokens.map((token, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex flex-col border rounded-xl p-3 min-w-[120px] transition-colors ${
+                          token.is_known
+                            ? 'bg-emerald-500/10 border-emerald-500/30'
+                            : 'bg-slate-900 border-slate-700 opacity-60'
+                        }`}
+                      >
+                        <span className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${
+                          token.is_known ? 'text-emerald-400' : 'text-slate-500'
+                        }`}>
+                          {token.is_known ? 'Recognized' : 'Unknown'}
+                        </span>
+                        <span className="text-sm font-bold text-slate-200">{token.text}</span>
+                        {token.is_known && token.matched_drug && (
+                          <div className="mt-2 pt-2 border-t border-emerald-500/20 flex items-center justify-between">
+                            <span className="text-[10px] text-emerald-300 font-medium truncate max-w-[80px]">
+                              {token.matched_drug}
+                            </span>
+                            <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
+                              {Math.round(token.confidence * 100)}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {details.extracted_tokens.length === 0 && (
+                      <p className="text-xs text-slate-500 italic">No tokens could be extracted from this image.</p>
+                    )}
+                  </div>
+
+                  <div className="flex justify-end pt-4">
+                    <button
+                      onClick={() => setIsReviewing(false)}
+                      className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold rounded-xl transition-colors shadow-lg shadow-cyan-500/20"
+                    >
+                      Confirm & View Graph
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-slate-950/40 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-200">Clinical Medication Network</h3>
+                      <p className="text-xs text-slate-400">Click on drug conflict edges to view interactions.</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button 
+                        onClick={() => setIsReviewing(true)}
+                        className="text-[10px] font-bold text-slate-400 hover:text-cyan-400 border border-slate-700 hover:border-cyan-500/30 px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        Back to Review
+                      </button>
+                      {details.risk_details?.has_contraindicated && (
+                        <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 px-3 py-1 rounded-xl flex items-center gap-1.5 text-[10px] font-bold">
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          Contraindicated Regimen Capped
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Graph Toolbar */}
+                  <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
+                    <div className="relative flex-1 w-full">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                      <input
+                        type="text"
+                        placeholder="Search nodes..."
+                        value={graphSearch}
+                        onChange={(e) => setGraphSearch(e.target.value)}
+                        className="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-cyan-500/50"
+                      />
+                    </div>
+                    
+                    <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-lg p-1 shrink-0">
+                      <button onClick={() => canvasRef.current?.zoomIn()} className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded">
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => canvasRef.current?.zoomOut()} className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded">
+                        <ZoomOut className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => canvasRef.current?.fitView()} className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded border-l border-slate-700">
+                        <Maximize2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                      <Filter className="w-4 h-4 text-slate-500 mr-1" />
+                      {['contraindicated', 'severe', 'moderate'].map(sev => {
+                        const isHidden = hiddenSeverities.includes(sev);
+                        return (
+                          <button
+                            key={sev}
+                            onClick={() => toggleSeverityFilter(sev)}
+                            className={`px-2 py-1 rounded text-[10px] font-bold uppercase transition-colors ${
+                              !isHidden 
+                                ? sev === 'contraindicated' ? 'bg-rose-500/20 text-rose-400' 
+                                : sev === 'severe' ? 'bg-orange-500/20 text-orange-400' 
+                                : 'bg-amber-500/20 text-amber-400'
+                                : 'bg-slate-800 text-slate-500 opacity-50'
+                            }`}
+                          >
+                            {sev.slice(0,3)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Cytoscape Canvas */}
+                  <div className="h-[380px] w-full">
+                    <CytoscapeCanvas
+                      ref={canvasRef}
+                      elements={details.cytoscape_graph}
+                      searchTerm={graphSearch}
+                      hiddenSeverities={hiddenSeverities}
+                      onEdgeClick={(explanation, severity, pair) => setActiveEdgeInfo({ explanation, severity, pair })}
+                    />
+                  </div>
+
+                  {/* Selected Edge Info Box */}
+                  {activeEdgeInfo ? (
+                    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2 animate-fade-in">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-200">{activeEdgeInfo.pair}</span>
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                          activeEdgeInfo.severity === 'contraindicated' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' :
+                          activeEdgeInfo.severity === 'severe' ? 'bg-orange-500/10 border-orange-500/20 text-orange-400' :
+                          'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                        }`}>
+                          {activeEdgeInfo.severity}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">{activeEdgeInfo.explanation}</p>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-900/40 border border-slate-850 rounded-xl p-3.5 text-center text-xs text-slate-500">
+                      Click any network link in the graph above to view interaction details.
                     </div>
                   )}
                 </div>
-
-                {/* Cytoscape Canvas */}
-                <div className="h-[380px] w-full">
-                  <CytoscapeCanvas
-                    elements={details.cytoscape_graph}
-                    onEdgeClick={(explanation, severity, pair) => setActiveEdgeInfo({ explanation, severity, pair })}
-                  />
-                </div>
-
-                {/* Selected Edge Info Box */}
-                {activeEdgeInfo ? (
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2 animate-fade-in">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200">{activeEdgeInfo.pair}</span>
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
-                        activeEdgeInfo.severity === 'contraindicated' ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' :
-                        activeEdgeInfo.severity === 'severe' ? 'bg-orange-500/10 border-orange-500/20 text-orange-400' :
-                        'bg-amber-500/10 border-amber-500/20 text-amber-400'
-                      }`}>
-                        {activeEdgeInfo.severity}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">{activeEdgeInfo.explanation}</p>
-                  </div>
-                ) : (
-                  <div className="bg-slate-900/40 border border-slate-850 rounded-xl p-3.5 text-center text-xs text-slate-500">
-                    Click any network link in the graph above to view interaction details.
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>

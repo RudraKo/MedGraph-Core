@@ -94,18 +94,19 @@ class OCRService:
             clean_text = TextCleaner.clean_ocr_text(raw_text)
 
             # 4. Fuzzy Match against the known drugs array
-            match_result = DrugMatcher.match_drug(clean_text, known_drugs)
+            extracted_tokens = DrugMatcher.extract_drugs(clean_text, known_drugs)
 
-            if not match_result:
-                 raise ValueError(f"Extracted text '{clean_text}' did not confidently match any known drugs.")
+            if not extracted_tokens:
+                 raise ValueError(f"Extracted text '{clean_text}' yielded no tokens.")
 
-            drug_name, confidence = match_result
+            # Filter just the confirmed known drugs for backwards compatibility or high-level status
+            matched_drugs = [t["matched_drug"] for t in extracted_tokens if t["is_known"] and t["matched_drug"]]
 
             # Return raw Domain details (SRP - Let the router handle HTTP Envelope wrapping)
             return {
                 "extracted_text": clean_text,
-                "matched_drug": drug_name,
-                "confidence_score": confidence
+                "matched_drugs": matched_drugs,
+                "extracted_tokens": extracted_tokens
             }
 
         except ValueError as val_err:
